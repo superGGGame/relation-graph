@@ -1,0 +1,42 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Dependency directories
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# VUE/Vite
+.vite/
+.env
+.env.*
+!.env.example
+
+# Backend specific
+server/node_modules/
+server/data/*.json
+!server/data/three_kingdoms.json
+!server/data/tech_products.json
+!server/data/physics_knowledge.json
+
+# OS files
+Thumbs.db
+desktop.ini

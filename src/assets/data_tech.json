@@ -1,0 +1,22 @@
+{
+  "nodes": [
+    {"id": "apple", "name": "Apple", "category": 0, "symbolSize": 60, "value": "科技巨头"},
+    {"id": "iphone", "name": "iPhone", "category": 1, "symbolSize": 40, "value": "智能手机"},
+    {"id": "macbook", "name": "MacBook", "category": 1, "symbolSize": 40, "value": "笔记本电脑"},
+    {"id": "m3_chip", "name": "M3 Chip", "category": 2, "symbolSize": 30, "value": "自研芯片"},
+    {"id": "ios", "name": "iOS", "category": 3, "symbolSize": 35, "value": "操作系统"}
+  ],
+  "links": [
+    {"source": "apple", "target": "iphone", "value": "生产"},
+    {"source": "apple", "target": "macbook", "value": "生产"},
+    {"source": "iphone", "target": "ios", "value": "运行"},
+    {"source": "iphone", "target": "m3_chip", "value": "搭载"},
+    {"source": "macbook", "target": "m3_chip", "value": "搭载"}
+  ],
+  "categories": [
+    {"name": "公司"},
+    {"name": "产品"},
+    {"name": "硬件/芯片"},
+    {"name": "软件/系统"}
+  ]
+}

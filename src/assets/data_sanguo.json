@@ -1,0 +1,23 @@
+{
+  "nodes": [
+    {"id": "liubei", "name": "刘备", "category": 0, "symbolSize": 60, "value": "蜀汉开国皇帝"},
+    {"id": "guanyu", "name": "关羽", "category": 0, "symbolSize": 50, "value": "蜀汉名将，五虎上将之首"},
+    {"id": "zhangfei", "name": "张飞", "category": 0, "symbolSize": 50, "value": "蜀汉名将，五虎上将"},
+    {"id": "zhugeliang", "name": "诸葛亮", "category": 0, "symbolSize": 55, "value": "蜀汉丞相，卧龙"},
+    {"id": "caocao", "name": "曹操", "category": 1, "symbolSize": 60, "value": "魏国奠基者"},
+    {"id": "sunquan", "name": "孙权", "category": 2, "symbolSize": 55, "value": "东吴开国皇帝"}
+  ],
+  "links": [
+    {"source": "liubei", "target": "guanyu", "value": "结拜兄弟"},
+    {"source": "liubei", "target": "zhangfei", "value": "结拜兄弟"},
+    {"source": "guanyu", "target": "zhangfei", "value": "结拜兄弟"},
+    {"source": "liubei", "target": "zhugeliang", "value": "三顾茅庐"},
+    {"source": "caocao", "target": "liubei", "value": "煮酒论英雄"},
+    {"source": "sunquan", "target": "liubei", "value": "孙刘联盟"}
+  ],
+  "categories": [
+    {"name": "蜀"},
+    {"name": "魏"},
+    {"name": "吴"}
+  ]
+}

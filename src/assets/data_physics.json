@@ -1,0 +1,21 @@
+{
+  "nodes": [
+    {"id": "newton_laws", "name": "牛顿运动定律", "category": 0, "symbolSize": 60, "value": "经典力学基础"},
+    {"id": "f_ma", "name": "F = ma", "category": 1, "symbolSize": 45, "value": "第二定律"},
+    {"id": "gravity", "name": "万有引力定律", "category": 0, "symbolSize": 55, "value": "引力理论"},
+    {"id": "kepler_laws", "name": "开普勒三定律", "category": 2, "symbolSize": 40, "value": "行星运动"},
+    {"id": "calculus", "name": "微积分", "category": 3, "symbolSize": 50, "value": "数学工具"}
+  ],
+  "links": [
+    {"source": "newton_laws", "target": "f_ma", "value": "包含"},
+    {"source": "gravity", "target": "kepler_laws", "value": "推导出"},
+    {"source": "calculus", "target": "newton_laws", "value": "数学基础"},
+    {"source": "calculus", "target": "gravity", "value": "数学基础"}
+  ],
+  "categories": [
+    {"name": "物理定律"},
+    {"name": "数学公式"},
+    {"name": "天文物理"},
+    {"name": "数学工具"}
+  ]
+}
