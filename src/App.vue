@@ -162,11 +162,16 @@
       <main class="main-content">
         <div class="graph-viewport">
           <RelationChart 
-            :data="graphData" 
-            :is-dark="isDark" 
-            ref="graphRef" 
-            @node-click="handleGraphNodeClick"
-          />
+          ref="graphRef"
+          v-if="graphData"
+          :data="graphData" 
+          :is-dark="isDark"
+          @node-click="handleGraphNodeClick"
+          @node-position-change="handleNodePositionChange"
+          @edge-update="handleEdgeUpdate"
+          @edge-connect="handleEdgeConnect"
+          @edges-delete="handleEdgesDelete"
+        />
         </div>
 
         <!-- Material 3 Floating Action Button -->
@@ -275,8 +280,16 @@
               <div class="m3-label-large">关系网络</div>
               <div class="relation-list">
                 <div v-for="(link, idx) in viewingNodeRelations" :key="idx" class="relation-chip m3-elevation-1">
-                  <span class="rel-type">{{ link.relation }}</span>
-                  <span class="rel-target">{{ link.targetName }}</span>
+                  <template v-if="link.type === 'source'">
+                    <span class="rel-target">{{ link.sourceName }}</span>
+                    <span class="rel-type">{{ link.relation }}</span>
+                    <span class="rel-target">{{ link.targetName }}</span>
+                  </template>
+                  <template v-else>
+                    <span class="rel-target">{{ link.targetName }}</span>
+                    <span class="rel-type">被 {{ link.relation }}</span>
+                    <span class="rel-target">{{ link.sourceName }}</span>
+                  </template>
                 </div>
                 <div v-if="viewingNodeRelations.length === 0" class="no-data m3-body-medium">暂无社交关系</div>
               </div>
@@ -613,15 +626,19 @@ const viewingNode = computed(() => {
 })
 
 const viewingNodeRelations = computed(() => {
-  if (!viewingNodeId.value) return []
+  if (!viewingNodeId.value || !viewingNode.value) return []
   const links = []
+  const currentNodeName = viewingNode.value.name
+  
   graphData.links.forEach(link => {
     if (link.source === viewingNodeId.value) {
       const targetNode = graphData.nodes.find(n => n.id === link.target)
       if (targetNode) {
         links.push({
           relation: link.value,
-          targetName: targetNode.name
+          sourceName: currentNodeName,
+          targetName: targetNode.name,
+          type: 'source'
         })
       }
     }
@@ -629,8 +646,10 @@ const viewingNodeRelations = computed(() => {
       const sourceNode = graphData.nodes.find(n => n.id === link.source)
       if (sourceNode) {
         links.push({
-          relation: '被 ' + link.value,
-          targetName: sourceNode.name
+          relation: link.value,
+          sourceName: sourceNode.name,
+          targetName: currentNodeName,
+          type: 'target'
         })
       }
     }
@@ -748,13 +767,34 @@ const handleSearch = () => {
   }
 }
 
-const handleAvatarChangeFile = (event) => {
+const handleAvatarChangeFile = async (event) => {
   const file = event.target.files[0]
   if (!file) return
-  const reader = new FileReader()
-  reader.readAsDataURL(file)
-  reader.onload = () => {
-    nodeForm.avatar = reader.result
+  
+  const formData = new FormData()
+  formData.append('image', file)
+  
+  // 如果当前已有图片，传给后端以便删除旧图
+  if (nodeForm.avatar && nodeForm.avatar.startsWith('/uploads/')) {
+    formData.append('oldPath', nodeForm.avatar)
+  }
+
+  try {
+    const res = await fetch('/api/upload', {
+      method: 'POST',
+      body: formData
+    })
+    
+    if (res.ok) {
+      const data = await res.json()
+      nodeForm.avatar = data.url
+      ElMessage.success('图片上传成功')
+    } else {
+      throw new Error('上传失败')
+    }
+  } catch (err) {
+    console.error('Upload error:', err)
+    ElMessage.error('图片上传失败')
   }
 }
 
@@ -788,6 +828,16 @@ const deleteNode = () => {
   ).then(() => {
     const nodeIndex = graphData.nodes.findIndex(n => n.id === editingNodeId.value)
     if (nodeIndex !== -1) {
+      const node = graphData.nodes[nodeIndex]
+      // 如果节点有图片，通知后端删除
+      if (node.symbol && node.symbol.startsWith('image:///uploads/')) {
+        const imgPath = node.symbol.substring(8)
+        fetch('/api/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ oldPath: imgPath })
+        }).catch(err => console.error('Delete old image error:', err))
+      }
       graphData.nodes.splice(nodeIndex, 1)
     }
     const newLinks = graphData.links.filter(link => link.source !== editingNodeId.value && link.target !== editingNodeId.value)
@@ -890,6 +940,95 @@ const handleGraphNodeClick = (nodeData) => {
     showDetailPanel.value = true
     showRightPanel.value = false
   }
+}
+
+const handleNodePositionChange = ({ id, position }) => {
+  const node = graphData.nodes.find(n => String(n.id) === String(id))
+  if (node) {
+    node.position = position
+    // 使用 throttle 或简单判断减少同步频率（可选，这里先实现立即同步）
+    syncGraphData()
+  }
+}
+
+const handleEdgeUpdate = ({ edge, connection }) => {
+  // Find the original link index in graphData.links
+  // The edge.id is formatted as `edge-${link.source}-${link.target}-${index}` in transformData
+  const parts = edge.id.split('-')
+  const originalSource = parts[1]
+  const originalTarget = parts[2]
+  const originalIndex = parseInt(parts[3])
+
+  // Update the link in graphData
+  // We match by index if possible, or by source/target
+  const link = graphData.links[originalIndex]
+  if (link && String(link.source) === originalSource && String(link.target) === originalTarget) {
+    link.source = connection.source
+    link.target = connection.target
+    link.sourceHandle = connection.sourceHandle
+    link.targetHandle = connection.targetHandle
+    syncGraphData()
+  } else {
+    // Fallback: search for the link
+    const foundLink = graphData.links.find(l => 
+      String(l.source) === originalSource && String(l.target) === originalTarget
+    )
+    if (foundLink) {
+      foundLink.source = connection.source
+      foundLink.target = connection.target
+      foundLink.sourceHandle = connection.sourceHandle
+      foundLink.targetHandle = connection.targetHandle
+      syncGraphData()
+    }
+  }
+}
+
+const handleEdgeConnect = (connection) => {
+  // Add new link if it doesn't exist
+  const exists = graphData.links.find(l => 
+    String(l.source) === String(connection.source) && 
+    String(l.target) === String(connection.target) &&
+    l.sourceHandle === connection.sourceHandle &&
+    l.targetHandle === connection.targetHandle
+  )
+  
+  if (!exists) {
+    graphData.links.push({
+      source: connection.source,
+      target: connection.target,
+      sourceHandle: connection.sourceHandle,
+      targetHandle: connection.targetHandle,
+      value: '新关系'
+    })
+    syncGraphData()
+  }
+}
+
+const handleEdgesDelete = (deletedEdges) => {
+  deletedEdges.forEach(edge => {
+    // Parse edge ID: `edge-${link.source}-${link.target}-${index}`
+    const parts = edge.id.split('-')
+    const source = parts[1]
+    const target = parts[2]
+    const index = parseInt(parts[3])
+
+    // Remove from graphData.links
+    const link = graphData.links[index]
+    if (link && String(link.source) === source && String(link.target) === target) {
+      graphData.links.splice(index, 1)
+    } else {
+      // Fallback: search for exact match
+      const foundIndex = graphData.links.findIndex(l => 
+        String(l.source) === source && String(l.target) === target
+      )
+      if (foundIndex !== -1) {
+        graphData.links.splice(foundIndex, 1)
+      }
+    }
+  })
+  
+  syncGraphData()
+  ElMessage.success('关系已删除')
 }
 
 const handleDetailEdit = () => {

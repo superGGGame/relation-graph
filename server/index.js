@@ -4,10 +4,14 @@ const WebSocket = require('ws');
 const fs = require('fs-extra');
 const path = require('path');
 const cors = require('cors');
+const multer = require('multer');
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+// 静态文件服务
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // 日志中间件
 app.use((req, res, next) => {
@@ -19,7 +23,54 @@ const server = http.createServer(app);
 const wss = new WebSocket.Server({ server });
 
 const DATA_DIR = path.join(__dirname, 'data');
+const UPLOADS_DIR = path.join(__dirname, 'uploads');
 fs.ensureDirSync(DATA_DIR);
+fs.ensureDirSync(UPLOADS_DIR);
+
+// Multer 配置
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, UPLOADS_DIR);
+  },
+  filename: (req, file, cb) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, uniqueSuffix + path.extname(file.originalname));
+  }
+});
+
+const upload = multer({ 
+  storage: storage,
+  limits: { fileSize: 5 * 1024 * 1024 } // 限制 5MB
+});
+
+// 图片上传/删除接口
+app.post('/api/upload', upload.single('image'), async (req, res) => {
+  try {
+    const { oldPath } = req.body;
+    
+    // 如果提供了旧图片路径且文件存在，则删除它
+    if (oldPath) {
+      const oldFileName = path.basename(oldPath);
+      const oldFilePath = path.join(UPLOADS_DIR, oldFileName);
+      
+      if (await fs.pathExists(oldFilePath)) {
+        await fs.remove(oldFilePath);
+        console.log(`Deleted image: ${oldFilePath}`);
+      }
+    }
+
+    if (req.file) {
+      // 返回相对于根目录的路径，前端可以通过 /uploads/filename 访问
+      const filePath = `/uploads/${req.file.filename}`;
+      return res.json({ url: filePath });
+    }
+    
+    res.json({ success: true, message: 'Old image deleted' });
+  } catch (err) {
+    console.error('Upload error:', err);
+    res.status(500).json({ error: 'Failed to process image' });
+  }
+});
 
 // 缓存对象，存储当前打开的图谱数据
 // key: graphId, value: { data: object, lastSaved: number }

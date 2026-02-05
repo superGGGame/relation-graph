@@ -7,6 +7,12 @@
       :max-zoom="4"
       @node-click="onNodeClick"
       @pane-click="onPaneClick"
+      @node-drag="onNodeDrag"
+      @node-drag-stop="onNodeDragStop"
+      @edge-update="onEdgeUpdate"
+      @connect="onConnect"
+      @edges-change="onEdgesChange"
+      :delete-key-code="'Delete'"
       :class="{ 'dark': isDark }"
     >
       <Background :pattern-color="isDark ? '#333' : '#ccc'" :gap="24" />
@@ -29,6 +35,19 @@
           </div>
           <div class="node-label m3-elevation-1">{{ data.label }}</div>
           <div class="node-halo"></div>
+          
+          <!-- Flexible handles for edges: each side supports both source and target -->
+          <Handle type="target" :position="Position.Top" id="target-top" class="m3-handle handle-top" />
+          <Handle type="source" :position="Position.Top" id="source-top" class="m3-handle handle-top" />
+          
+          <Handle type="target" :position="Position.Bottom" id="target-bottom" class="m3-handle handle-bottom" />
+          <Handle type="source" :position="Position.Bottom" id="source-bottom" class="m3-handle handle-bottom" />
+          
+          <Handle type="target" :position="Position.Left" id="target-left" class="m3-handle handle-left" />
+          <Handle type="source" :position="Position.Left" id="source-left" class="m3-handle handle-left" />
+          
+          <Handle type="target" :position="Position.Right" id="target-right" class="m3-handle handle-right" />
+          <Handle type="source" :position="Position.Right" id="source-right" class="m3-handle handle-right" />
         </div>
       </template>
 
@@ -39,7 +58,7 @@
 
 <script setup>
 import { ref, onMounted, computed, watch, onUnmounted, nextTick } from 'vue'
-import { VueFlow, useVueFlow } from '@vue-flow/core'
+import { VueFlow, useVueFlow, Handle, Position } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
 import * as d3Force from 'd3-force'
@@ -60,11 +79,48 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['node-click', 'canvas-click'])
+const emit = defineEmits(['node-click', 'canvas-click', 'node-position-change', 'edge-update', 'edge-connect', 'edges-delete'])
 
 const containerRef = ref(null)
 const elements = ref([])
-const { onConnect, addEdges, nodes, edges, findNode, setNodes, setEdges, fitView, setCenter } = useVueFlow()
+const { onConnect: onConnectEvent, addEdges, nodes, edges, findNode, setNodes, setEdges, fitView, setCenter, updateEdge } = useVueFlow()
+
+const onNodeDrag = ({ node }) => {
+  emit('node-position-change', {
+    id: node.id,
+    position: node.position
+  })
+}
+
+const onNodeDragStop = ({ node }) => {
+  emit('node-position-change', {
+    id: node.id,
+    position: node.position
+  })
+}
+
+const onEdgeUpdate = ({ edge, connection }) => {
+  updateEdge(edge, connection)
+  emit('edge-update', { edge, connection })
+}
+
+const onConnect = (connection) => {
+  emit('edge-connect', connection)
+}
+
+const onEdgesChange = (changes) => {
+  const deletedEdges = changes
+    .filter(c => c.type === 'remove')
+    .map(c => {
+      const edge = elements.value.find(el => el.id === c.id)
+      return edge
+    })
+    .filter(Boolean)
+
+  if (deletedEdges.length > 0) {
+    emit('edges-delete', deletedEdges)
+  }
+}
 
 // Material 3 Color Palette
 const colorPalette = [
@@ -91,7 +147,7 @@ const transformData = () => {
     return {
       id: String(node.id),
       type: 'm3-node',
-      position: { x: Math.random() * 400, y: Math.random() * 400 },
+      position: node.position || { x: Math.random() * 400, y: Math.random() * 400 },
       data: {
         label: node.name,
         category: node.category,
@@ -109,7 +165,10 @@ const transformData = () => {
       id: `edge-${link.source}-${link.target}-${index}`,
       source: String(link.source),
       target: String(link.target),
+      sourceHandle: link.sourceHandle,
+      targetHandle: link.targetHandle,
       label: link.value,
+      updatable: true,
       data: {
         inactive: false
       },
@@ -124,6 +183,14 @@ const transformData = () => {
 
 const runLayout = () => {
   if (!props.data || !props.data.nodes) return
+
+  // Check if all nodes have positions
+  const allHavePositions = props.data.nodes.every(n => n.position && typeof n.position.x === 'number')
+  
+  if (allHavePositions) {
+    elements.value = transformData()
+    return
+  }
 
   const width = containerRef.value?.clientWidth || 800
   const height = containerRef.value?.clientHeight || 600
@@ -418,6 +485,63 @@ onUnmounted(() => {
   transform: scale(1.1);
   animation: pulse-halo 3s infinite;
 }
+
+/* Handle Styles */
+/* 锚点基础样式优化 */
+:deep(.vue-flow__handle) {
+  width: 8px;
+  height: 8px;
+  background: var(--m3-primary-container);
+  border: 1.5px solid var(--m3-surface);
+  min-width: 8px;
+  min-height: 8px;
+  opacity: 0;
+  transition: all 0.2s ease;
+  z-index: 10;
+  /* 确保 Source 和 Target 完美重合 */
+  pointer-events: all;
+}
+
+/* 精确对齐四个方向，并微调向内偏移以消除连线缝隙 */
+:deep(.vue-flow__handle-top) {
+  top: 2px !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%) !important;
+}
+
+:deep(.vue-flow__handle-bottom) {
+  bottom: 2px !important;
+  left: 50% !important;
+  transform: translate(-50%, 50%) !important;
+}
+
+:deep(.vue-flow__handle-left) {
+  left: 2px !important;
+  top: 50% !important;
+  transform: translate(-50%, -50%) !important;
+}
+
+:deep(.vue-flow__handle-right) {
+  right: 2px !important;
+  top: 50% !important;
+  transform: translate(50%, -50%) !important;
+}
+
+.m3-node:hover :deep(.vue-flow__handle) {
+  opacity: 1;
+}
+
+:deep(.vue-flow__handle:hover) {
+  background: var(--m3-primary);
+  transform: scale(1.3) translate(var(--tw-translate-x, 0), var(--tw-translate-y, 0)) !important;
+  /* 注意：scale 会受 translate 影响，我们需要保持 translate */
+}
+
+/* 针对 hover 状态下的位移微调，确保放大时不偏移 */
+:deep(.vue-flow__handle-top:hover) { transform: translate(-50%, -50%) scale(1.3) !important; }
+:deep(.vue-flow__handle-bottom:hover) { transform: translate(-50%, 50%) scale(1.3) !important; }
+:deep(.vue-flow__handle-left:hover) { transform: translate(-50%, -50%) scale(1.3) !important; }
+:deep(.vue-flow__handle-right:hover) { transform: translate(50%, -50%) scale(1.3) !important; }
 
 @keyframes pulse-halo {
   0% { transform: scale(1); opacity: 0.15; }
